@@ -25,7 +25,7 @@ from tzoker_v2_core import (
     top_probability_numbers,
 )
 
-st.set_page_config(page_title="Tzoker Analysis V2.3", page_icon="🎰", layout="wide")
+st.set_page_config(page_title="Tzoker Analysis V2.4", page_icon="🎰", layout="wide")
 
 
 @st.cache_data(show_spinner=False)
@@ -53,7 +53,7 @@ def odds_table():
 
 
 def page_overview(df, report):
-    st.header("🎰 Tzoker Analysis V2.3")
+    st.header("🎰 Tzoker Analysis V2.4")
     st.info(
         "V2 separates historical patterns from future probabilities. A historical-frequency "
         "model is allowed to influence the displayed probabilities only if it beats the exact "
@@ -371,7 +371,7 @@ def main():
             st.caption("Loader diagnostics")
             st.dataframe(report, hide_index=True, width="stretch")
         return
-    page = st.sidebar.radio("Section", ["Overview", "Historical Stats", "Probability Lab", "Signal Lab", "System Builder", "Data Quality"])
+    page = st.sidebar.radio("Section", ["Overview", "Historical Stats", "Probability Lab", "Signal Lab", "System Builder", "Data Quality", "Physics & Video Lab"])
     if page == "Overview":
         page_overview(df, report)
     elif page == "Historical Stats":
@@ -382,6 +382,9 @@ def main():
         page_signal_lab(df)
     elif page == "System Builder":
         page_system_builder(df)
+    elif page == "Physics & Video Lab":
+        from tzoker_physics_lab import page_physics_lab
+        page_physics_lab()
     else:
         page_data_quality(report)
 
