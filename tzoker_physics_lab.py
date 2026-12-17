@@ -8,6 +8,14 @@ import streamlit as st
 
 OPAP_FAQ = "https://corporate.opap.gr/web/opap.gr/suxnes-erwthseis-tzoker"
 SOURCE_VIDEO = "https://www.youtube.com/watch?v=ciQlYfcQLjc"
+DRAW_PLAYLIST = "https://www.youtube.com/playlist?list=PLMiMYkQZ3itDX_ggUE5mws48e4J6H-5e2"
+# Seed index from published Dnews articles linking to this playlist; not an exhaustive listing.
+DRAW_ARCHIVE = [
+    {"date":"2026-03-03","video_id":"_GtKfkEZTlY","source":"https://www.dnews.gr/eidhseis/ellada/575728/tzoker-3-3-2026-afti-einai-oi-arithmoi-pou-kerdizoun-ta-3-2-ekat-evro"},
+    {"date":"2026-03-05","video_id":"OaDcB0F9-dc","source":"https://www.dnews.gr/eidhseis/ellada/576121/tzoker-5-3-2026-aftoi-einai-oi-arithmoi-tis-apopsinis-klirosis"},
+    {"date":"2026-08-02","video_id":"-DNCGjmlsPs","source":"https://www.dnews.gr/eidhseis/ellada/603085/tzoker-2-8-2026-aftoi-einai-oi-tyxeroi-arithmoi-pou-kerdizoun-2-ekat-evro"},
+    {"date":"2026-08-30","video_id":"yxxtosLdh4U","source":"https://admin.dnews.gr/eidhseis/ellada/607283/tzoker-30-8-2026-klirose-gia-ta-5-4-ekat-aftoi-einai-oi-tyxeroi-arithmoi"},
+]
 
 
 def synthetic_airflow(trials=1000, air_speed=10.0, diameter=0.04, seed=42):
@@ -59,7 +67,7 @@ def synthetic_airflow(trials=1000, air_speed=10.0, diameter=0.04, seed=42):
                          "mc_upper_95": np.minimum(1, center+half)})
 
 
-def analyze_video(data, suffix, seconds=20):
+def analyze_video(data, suffix, seconds=20, start_seconds=0):
     """Sample motion energy in uploaded footage, not individual ball identities."""
     import cv2
     if not data or len(data) > 25*1024*1024:
@@ -68,6 +76,8 @@ def analyze_video(data, suffix, seconds=20):
         raise ValueError("Unsupported video extension.")
     if not 1 <= seconds <= 60:
         raise ValueError("Analysis duration must be 1–60 seconds.")
+    if not np.isfinite(start_seconds) or not 0 <= start_seconds <= 3600:
+        raise ValueError("Clip start must be 0–3600 seconds.")
     path, cap = None, None
     try:
         with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
@@ -79,6 +89,14 @@ def analyze_video(data, suffix, seconds=20):
         fps = float(cap.get(cv2.CAP_PROP_FPS))
         if not np.isfinite(fps) or not 1 <= fps <= 120:
             raise ValueError("Unsupported or missing frame rate.")
+        start_frame = int(round(start_seconds*fps))
+        if start_frame:
+            if not cap.set(cv2.CAP_PROP_POS_FRAMES, start_frame):
+                raise ValueError("This video does not support seeking; trim it first.")
+            position = cap.get(cv2.CAP_PROP_POS_FRAMES)
+            if not np.isfinite(position) or abs(position-start_frame) > 2:
+                raise ValueError("Could not seek accurately; trim the clip first.")
+            start_frame = int(round(position))
         stride = max(1, int(round(fps/8)))
         limit = min(int(seconds*fps), 7200)
         rows, prev, preview = [], None, None
@@ -96,7 +114,7 @@ def analyze_video(data, suffix, seconds=20):
             gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
             if prev is not None and gray.shape == prev.shape:
                 delta = cv2.absdiff(gray, prev)
-                rows.append({"seconds": idx/fps,
+                rows.append({"seconds": (start_frame+idx)/fps,
                              "mean_pixel_change": float(delta.mean()),
                              "moving_pixel_fraction": float((delta > 20).mean())})
             prev = gray
@@ -168,21 +186,35 @@ def page_physics_lab():
     st.warning("Research only. No validated machine model or advantage over fair lottery odds. This lab never changes the V2 probability engine or recommends number selections.")
     st.markdown("[OPAP ball specifications]("+OPAP_FAQ+") · [Reference video]("+SOURCE_VIDEO+")")
     st.caption("OPAP reports synthetic polymer balls, nominal 4 g, permitted deviation ±0.4 g. Actual mass by ball number, airflow, geometry and initial conditions are not available. The reference video has not been ingested.")
-    video, sim, validation = st.tabs(["Video motion audit", "Synthetic airflow", "Blind-score audit"])
+    video, sim, validation, archive = st.tabs(["Video motion audit", "Synthetic airflow", "Blind-score audit", "Draw archive"])
+    with archive:
+        st.subheader("Historical recordings")
+        st.markdown("[Open full YouTube playlist]("+DRAW_PLAYLIST+")")
+        st.caption("Four seed links independently identified in published articles. Footage has not been downloaded, viewed or analyzed by the app. No claim of complete playlist coverage.")
+        for entry in DRAW_ARCHIVE:
+            st.markdown(f"**{entry['date']}** · [Recording](https://www.youtube.com/watch?v={entry['video_id']}) · [Published reference]({entry['source']})")
+        st.info("Use Video motion audit to analyze a local clip you are permitted to use. Select a corresponding archive record to include its self-reported provenance in the exported measurements.")
     with video:
         st.write("Upload a historical clip; the chart measures scene-wide pixel changes, including camera movement. It does not track ball identities, sound or 3-D trajectories.")
+        selected = st.selectbox("Recording reference (optional; user-assigned)", ["Unspecified"]+[entry["date"] for entry in DRAW_ARCHIVE], key="physics_archive_ref")
+        start_seconds = st.number_input("Start offset in uploaded clip (seconds)", min_value=0, max_value=3600, value=0, step=1, key="physics_clip_offset")
         clip = st.file_uploader("Historical video (25 MB max)", type=["mp4","mov","avi","mkv"], key="physics_clip")
         duration = st.slider("Maximum seconds analyzed", 5, 60, 20, key="physics_duration")
         if clip is not None:
             if st.button("Analyze clip", key="physics_analyze"):
                 try:
                     with st.spinner("Sampling video frames..."):
-                        result, frame, fps = analyze_video(clip.getvalue(), os.path.splitext(clip.name)[1].lower(), duration)
+                        result, frame, fps = analyze_video(clip.getvalue(), os.path.splitext(clip.name)[1].lower(), duration, start_seconds=start_seconds)
                     st.image(frame, caption="First sampled frame")
                     st.caption(f"Source frame rate: {fps:.2f} fps; sampled at approximately 8 fps. No audio analysis.")
                     st.line_chart(result.set_index("seconds")["moving_pixel_fraction"])
                     st.dataframe(result, hide_index=True)
-                    st.download_button("Download motion measurements", result.to_csv(index=False), "video_motion.csv", "text/csv")
+                    import hashlib
+                    export = result.copy()
+                    export["clip_sha256"] = hashlib.sha256(clip.getvalue()).hexdigest()
+                    export["user_assigned_draw_date"] = "" if selected == "Unspecified" else selected
+                    export["user_assigned_video_id"] = next((e["video_id"] for e in DRAW_ARCHIVE if e["date"] == selected), "")
+                    st.download_button("Download motion measurements", export.to_csv(index=False), "video_motion.csv", "text/csv")
                 except (ValueError, ImportError) as exc:
                     st.error(str(exc))
                 except Exception:
