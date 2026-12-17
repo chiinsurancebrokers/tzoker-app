@@ -54,7 +54,11 @@ class PhysicsLabTests(unittest.TestCase):
                 writer.write(frame)
             writer.release()
             with open(p,"rb") as f:
-                rows,frame,fps=analyze_video(f.read(),".avi",2)
+                data=f.read()
+            rows,frame,fps=analyze_video(data,".avi",2)
+            offset_rows,_,_=analyze_video(data,".avi",1,start_seconds=1)
+            self.assertGreaterEqual(offset_rows.seconds.min(),1.0)
+            self.assertLess(offset_rows.seconds.max(),2.0)
             self.assertGreater(len(rows),0)
             self.assertGreater(rows.moving_pixel_fraction.max(),0)
             self.assertEqual(frame.shape,(64,64,3))
