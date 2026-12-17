@@ -1,0 +1,24 @@
+name: Physics lab checks
+on:
+  push:
+    branches: [main, 'feature/physics-video-lab']
+  pull_request:
+    paths:
+      - 'tzoker_physics_lab.py'
+      - 'test_physics_lab.py'
+      - 'app_v2.py'
+      - 'requirements.txt'
+      - '.github/workflows/physics-lab.yml'
+permissions:
+  contents: read
+jobs:
+  physics-lab:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: python -m py_compile app_v2.py tzoker_physics_lab.py
+      - run: python -m unittest -v test_physics_lab
